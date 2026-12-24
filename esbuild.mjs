@@ -3,6 +3,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 const watch = process.argv.includes('--watch');
+/** 发布打包：压缩 JS/CSS，关闭 sourcemap */
+const minify = process.argv.includes('--minify');
 
 /** @type {import('esbuild').BuildOptions} */
 const extensionOptions = {
@@ -13,8 +15,10 @@ const extensionOptions = {
   format: 'cjs',
   platform: 'node',
   target: 'node18',
-  sourcemap: true,
+  minify,
+  sourcemap: !minify,
   sourcesContent: false,
+  legalComments: minify ? 'none' : 'inline',
   logLevel: 'info',
 };
 
@@ -27,8 +31,10 @@ const panelOptions = {
   format: 'iife',
   platform: 'browser',
   target: 'es2020',
-  sourcemap: true,
+  minify,
+  sourcemap: !minify,
   sourcesContent: false,
+  legalComments: minify ? 'none' : 'inline',
   logLevel: 'info',
 };
 
@@ -41,14 +47,23 @@ const libOptions = {
   format: 'cjs',
   platform: 'node',
   target: 'node18',
+  minify,
   sourcemap: false,
+  legalComments: minify ? 'none' : 'inline',
   logLevel: 'info',
 };
 
-function copyAssets() {
+async function copyAssets() {
   const dest = path.join('dist', 'media');
   fs.mkdirSync(dest, { recursive: true });
   fs.cpSync('media', dest, { recursive: true });
+  if (minify) {
+    const cssPath = path.join(dest, 'panel.css');
+    const css = fs.readFileSync(cssPath, 'utf8');
+    const result = await esbuild.transform(css, { loader: 'css', minify: true });
+    fs.writeFileSync(cssPath, result.code);
+    console.log(`minified ${cssPath}`);
+  }
   console.log(`copied media → ${dest}`);
 }
 
@@ -58,7 +73,14 @@ async function buildOnce() {
     esbuild.build(panelOptions),
     esbuild.build(libOptions),
   ]);
-  copyAssets();
+  await copyAssets();
+  if (minify) {
+    for (const mapFile of ['dist/extension.js.map', 'dist/media/panel.js.map']) {
+      if (fs.existsSync(mapFile)) {
+        fs.unlinkSync(mapFile);
+      }
+    }
+  }
 }
 
 if (watch) {
@@ -67,7 +89,7 @@ if (watch) {
     esbuild.context(panelOptions),
   ]);
   await Promise.all([extCtx.watch(), panelCtx.watch()]);
-  copyAssets();
+  await copyAssets();
   console.log('watching…');
 } else {
   await buildOnce();

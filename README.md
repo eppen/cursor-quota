@@ -50,11 +50,12 @@ Subject,Start Date,All Day Event,Description,Type
 
 ```bash
 npm install
-npm run compile   # esbuild 打包 dist/extension.js、dist/media/panel.js、dist/quota.js
-npm run check     # 自检：纯逻辑（周期边界/工作日计数/额度累加）+ webview 资源路径
-npm run preview   # 生成 .preview/panel.html，用浏览器直接看面板渲染
+npm run compile        # esbuild 打包 dist/extension.js、dist/media/panel.js、dist/quota.js
+npm run compile:prod   # 同上，并压缩 JS/CSS（发布用）
+npm run check          # 自检：纯逻辑（周期边界/工作日计数/额度累加）+ webview 资源路径
+npm run preview        # 生成 .preview/panel.html，用浏览器直接看面板渲染
 node scripts/check-installed.mjs   # 用已安装扩展的真实产物跑一遍（校验打包结果）
-npm run package   # 生成 vsix
+npm run package        # 先压缩打包，再生成 vsix
 ```
 
 > ⚠️ 面板脚本必须打包到 `dist/media/` 下：webview 的 `localResourceRoots` 只放行该目录，

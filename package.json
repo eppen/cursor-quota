@@ -120,8 +120,9 @@
     }
   },
   "scripts": {
-    "vscode:prepublish": "npm run compile",
+    "vscode:prepublish": "npm run compile:prod",
     "compile": "node esbuild.mjs",
+    "compile:prod": "node esbuild.mjs --minify",
     "watch": "node esbuild.mjs --watch",
     "check": "node scripts/check.mjs && node scripts/check-webview.mjs",
     "preview": "node scripts/preview-panel.mjs",
