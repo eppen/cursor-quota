@@ -1,0 +1,243 @@
+/* Cursor 额度日历 面板样式 */
+:root {
+  --cq-gap: 8px;
+}
+
+body {
+  padding: 10px 12px 16px;
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+  color: var(--vscode-foreground);
+  background: transparent;
+}
+
+h2 {
+  font-size: 1.05em;
+  margin: 0 0 8px;
+  font-weight: 600;
+}
+
+.section {
+  margin-bottom: 14px;
+}
+
+.period {
+  font-size: 0.95em;
+  opacity: 0.85;
+  margin-bottom: 6px;
+}
+
+.big {
+  font-size: 2.1em;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--vscode-charts-green, #3fb950);
+}
+
+.big.over {
+  color: var(--vscode-charts-red, #f85149);
+}
+
+.big small {
+  font-size: 0.42em;
+  font-weight: 500;
+  opacity: 0.7;
+  margin-left: 4px;
+}
+
+.bar {
+  position: relative;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--vscode-progressBar-background, rgba(128, 128, 128, 0.25));
+  overflow: hidden;
+  margin: 8px 0 4px;
+}
+
+.bar > .fill {
+  height: 100%;
+  width: 0;
+  border-radius: 5px;
+  background: var(--vscode-charts-green, #3fb950);
+  transition: width 0.25s ease;
+}
+
+.bar > .fill.over {
+  background: var(--vscode-charts-red, #f85149);
+}
+
+.bar > .mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--vscode-foreground);
+  opacity: 0.5;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--cq-gap);
+  margin-top: 10px;
+}
+
+.stat {
+  border: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.3));
+  border-radius: 6px;
+  padding: 6px 8px;
+  text-align: center;
+}
+
+.stat .v {
+  font-size: 1.25em;
+  font-weight: 600;
+}
+
+.stat .k {
+  font-size: 0.78em;
+  opacity: 0.7;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+}
+
+.row label {
+  flex: 0 0 auto;
+  opacity: 0.85;
+}
+
+input[type='number'] {
+  width: 64px;
+  padding: 3px 6px;
+  color: var(--vscode-input-foreground);
+  background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-input-border, transparent);
+  border-radius: 3px;
+}
+
+button {
+  padding: 3px 10px;
+  color: var(--vscode-button-foreground);
+  background: var(--vscode-button-background);
+  border: none;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+button:hover {
+  background: var(--vscode-button-hoverBackground);
+}
+
+button.secondary {
+  color: var(--vscode-button-secondaryForeground);
+  background: var(--vscode-button-secondaryBackground);
+}
+
+.calendar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+  max-width: 340px;
+}
+
+.calendar .head {
+  text-align: center;
+  font-size: 0.75em;
+  opacity: 0.6;
+  padding-bottom: 2px;
+}
+
+.calendar .cell {
+  aspect-ratio: 1 / 1;
+  min-width: 0;
+  min-height: 26px;
+  border-radius: 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.78em;
+  line-height: 1.1;
+  overflow: hidden;
+  border: 1px solid transparent;
+  background: var(--vscode-editorWidget-background, rgba(128, 128, 128, 0.08));
+}
+
+.calendar .cell.empty {
+  background: transparent;
+}
+
+.calendar .cell.rest {
+  opacity: 0.35;
+}
+
+.calendar .cell.work {
+  background: var(--vscode-charts-blue, #58a6ff);
+  color: #fff;
+}
+
+.calendar .cell.work.past {
+  background: var(--vscode-charts-green, #3fb950);
+}
+
+.calendar .cell.today {
+  border-color: var(--vscode-focusBorder, #007fd4);
+  border-width: 2px;
+  font-weight: 700;
+}
+
+.calendar .cell .pct {
+  font-size: 0.72em;
+  opacity: 0.85;
+}
+
+.legend {
+  display: flex;
+  gap: 12px;
+  font-size: 0.78em;
+  opacity: 0.75;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+
+.legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-right: 4px;
+  vertical-align: -1px;
+}
+
+/* 图例色块用 class 而非内联 style：CSP 的 style-src 不含 'unsafe-inline' */
+.legend i.past {
+  background: var(--vscode-charts-green, #3fb950);
+}
+
+.legend i.future {
+  background: var(--vscode-charts-blue, #58a6ff);
+}
+
+.legend i.rest {
+  background: rgba(128, 128, 128, 0.35);
+}
+
+.warn {
+  margin-top: 8px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  font-size: 0.82em;
+  background: var(--vscode-inputValidation-warningBackground, rgba(255, 200, 0, 0.15));
+  border: 1px solid var(--vscode-inputValidation-warningBorder, rgba(255, 200, 0, 0.5));
+}
+
+.hint {
+  font-size: 0.8em;
+  opacity: 0.65;
+  margin-top: 4px;
+}

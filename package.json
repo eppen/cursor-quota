@@ -1,0 +1,137 @@
+{
+  "name": "cursor-quota",
+  "displayName": "Cursor 额度日历",
+  "description": "按账单日与工作日计算 Cursor 当前可消耗额度百分比（每工作日 5%）",
+  "version": "0.1.0",
+  "publisher": "liuhualiang",
+  "license": "MIT",
+  "icon": "images/icon.png",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished",
+    "onCommand:cursorQuota.openPanel",
+    "onCommand:cursorQuota.refresh",
+    "onCommand:cursorQuota.setBillingDay"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "cursorQuota.openPanel",
+        "title": "Cursor 额度: 打开面板",
+        "icon": "$(graph)"
+      },
+      {
+        "command": "cursorQuota.refresh",
+        "title": "Cursor 额度: 刷新",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "cursorQuota.setBillingDay",
+        "title": "Cursor 额度: 设置账单日"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "cursorQuotaContainer",
+          "title": "Cursor 额度",
+          "icon": "images/icon.png"
+        }
+      ]
+    },
+    "views": {
+      "cursorQuotaContainer": [
+        {
+          "id": "cursorQuota.panel",
+          "name": "额度日历",
+          "type": "webview"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "cursorQuota.refresh",
+          "when": "view == cursorQuota.panel",
+          "group": "navigation"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "cursorQuota.openPanel"
+        },
+        {
+          "command": "cursorQuota.refresh"
+        },
+        {
+          "command": "cursorQuota.setBillingDay"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Cursor 额度日历",
+      "properties": {
+        "cursorQuota.billingDay": {
+          "type": "number",
+          "default": 1,
+          "minimum": 1,
+          "maximum": 31,
+          "markdownDescription": "账单日（每月几号额度重置）。账单周期为「账单日 ~ 下个账单日前一天」，例如账单日 1 即自然月，账单日 15 即 15 号到下月 14 号。"
+        },
+        "cursorQuota.dailyPercent": {
+          "type": "number",
+          "default": 5,
+          "minimum": 0.1,
+          "maximum": 100,
+          "markdownDescription": "每个工作日可消耗的额度百分比（默认 5%）。"
+        },
+        "cursorQuota.countToday": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "是否把今天计入已过工作日（默认计入）。关闭后今天不计入，额度上限更保守。"
+        },
+        "cursorQuota.holidayCsvPaths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "data/calendar_2026.csv",
+            "data/calendar_2027.csv"
+          ],
+          "markdownDescription": "节假日/调休 CSV 路径（相对扩展目录或绝对路径）。CSV 只列异常日：`Subject` 为「休息」/「班」，`Type` 为 `Rest`/`Work`，日期列 `Start Date` 为 `YYYY-MM-DD`。"
+        },
+        "cursorQuota.statusBarAlignment": {
+          "type": "string",
+          "enum": [
+            "left",
+            "right"
+          ],
+          "default": "right",
+          "markdownDescription": "状态栏显示位置。"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "check": "node scripts/check.mjs && node scripts/check-webview.mjs",
+    "preview": "node scripts/preview-panel.mjs",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.4.0"
+  }
+}
