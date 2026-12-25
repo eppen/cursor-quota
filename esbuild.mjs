@@ -84,12 +84,28 @@ async function buildOnce() {
 }
 
 if (watch) {
-  const [extCtx, panelCtx] = await Promise.all([
+  // watch 也要产出 dist/quota.js（自检用）并持续同步 media → dist/media
+  const [extCtx, panelCtx, libCtx] = await Promise.all([
     esbuild.context(extensionOptions),
     esbuild.context(panelOptions),
+    esbuild.context(libOptions),
   ]);
-  await Promise.all([extCtx.watch(), panelCtx.watch()]);
+  await Promise.all([extCtx.watch(), panelCtx.watch(), libCtx.watch()]);
   await copyAssets();
+
+  // media/ 下的 CSS 等静态资源 esbuild 不监听，单独 watch 并重新拷贝
+  let copyTimer;
+  const scheduleCopy = () => {
+    clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => {
+      copyAssets().catch((err) => console.error('copy media failed', err));
+    }, 100);
+  };
+  try {
+    fs.watch('media', { recursive: true }, scheduleCopy);
+  } catch (err) {
+    console.warn('media 目录监听失败，修改 CSS 后请手动重跑 npm run compile', err);
+  }
   console.log('watching…');
 } else {
   await buildOnce();

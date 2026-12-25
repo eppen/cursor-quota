@@ -44,6 +44,15 @@ function buildData() {
   const days = [];
   const start = new Date(2026, 2, 13); // 账单日 13 → 2026-03-13 ~ 2026-04-12
   const today = new Date(2026, 2, 24);
+  // 先按「周一~周五」数出周期工作日数，再按自动模式均分 100%
+  let total = 0;
+  for (let i = 0; i < 31; i++) {
+    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    const dow = d.getDay();
+    if (dow >= 1 && dow <= 5) total++;
+  }
+  const exactDaily = 100 / total;
+  const autoDaily = Math.round(exactDaily * 100) / 100;
   let cum = 0;
   for (let i = 0; i < 31; i++) {
     const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
@@ -51,29 +60,33 @@ function buildData() {
     const work = dow >= 1 && dow <= 5;
     const isToday = d.toDateString() === today.toDateString();
     const isPast = d < today;
-    if (work && (isPast || isToday)) cum += 5;
+    if (work && (isPast || isToday)) cum += exactDaily;
     days.push({
       key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
       isWorkday: work,
       isPast,
       isToday,
-      cumulativePercent: work ? cum : 0,
+      counted: work && (isPast || isToday),
+      cumulativePercent: work ? Math.round(cum * 100) / 100 : 0,
     });
   }
-  const total = days.filter((d) => d.isWorkday).length;
   const elapsed = days.filter((d) => d.isWorkday && (d.isPast || d.isToday)).length;
+  const raw = Math.round(elapsed * exactDaily * 100) / 100;
   return {
     periodStart: '2026-03-13',
     periodEnd: '2026-04-12',
     billingDay: 13,
-    dailyPercent: 5,
+    mode: 'auto',
+    dailyPercent: autoDaily,
+    autoDailyPercent: autoDaily,
+    countToday: true,
     totalWorkdays: total,
     elapsedWorkdays: elapsed,
     remainingWorkdays: total - elapsed,
-    maxPercent: Math.min(100, elapsed * 5),
-    rawPercent: elapsed * 5,
-    isOverBudget: false,
-    todayAllowance: 5,
+    maxPercent: Math.min(100, raw),
+    rawPercent: raw,
+    isOverBudget: raw > 100,
+    todayAllowance: autoDaily,
     todayIsWorkday: true,
     todayInPeriod: true,
     days,

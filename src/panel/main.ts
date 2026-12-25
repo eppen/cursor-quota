@@ -5,6 +5,7 @@ interface DayDetail {
   isWorkday: boolean;
   isPast: boolean;
   isToday: boolean;
+  counted: boolean;
   cumulativePercent: number;
 }
 
@@ -12,7 +13,10 @@ interface PanelData {
   periodStart: string;
   periodEnd: string;
   billingDay: number;
+  mode: 'auto' | 'fixed';
   dailyPercent: number;
+  autoDailyPercent: number;
+  countToday: boolean;
   totalWorkdays: number;
   elapsedWorkdays: number;
   remainingWorkdays: number;
@@ -49,11 +53,30 @@ function fmt(n: number): string {
   return Number.isInteger(n) ? String(n) : n.toFixed(1);
 }
 
+/** 额度百分比：最多 2 位小数（自动模式下 100/24 = 4.17 这类值需要保留精度） */
+function fmtPct(n: number): string {
+  return String(Math.round(n * 100) / 100);
+}
+
+/** 「今天可消耗」文案：必须与 todayAllowance / 累计上限口径一致 */
+function allowanceText(data: PanelData): string {
+  if (!data.todayInPeriod) {
+    return '今天不在当前账单周期内';
+  }
+  if (!data.todayIsWorkday) {
+    return '今天为休息日，不消耗额度';
+  }
+  if (!data.countToday) {
+    return `今天为工作日，但未计入已过工作日（累计上限 ${fmtPct(data.rawPercent)}%），今天不额外增加额度`;
+  }
+  return `今天为工作日，可消耗 ${fmtPct(data.todayAllowance)}%（累计上限 ${fmtPct(data.rawPercent)}%）`;
+}
+
 function render(data: PanelData): void {
   el('period').textContent = `账单周期 ${data.periodStart} ~ ${data.periodEnd}（账单日 ${data.billingDay} 号）`;
 
   const big = el('maxPercent');
-  big.innerHTML = `${fmt(data.maxPercent)}<small>%</small>`;
+  big.innerHTML = `${fmtPct(data.maxPercent)}<small>%</small>`;
   big.classList.toggle('over', data.isOverBudget);
 
   const fill = el('fill');
@@ -61,13 +84,10 @@ function render(data: PanelData): void {
   fill.classList.toggle('over', data.isOverBudget);
 
   const mark = el('mark');
-  mark.style.left = `${Math.min(100, data.maxPercent)}%`;
+  // 减 1px 让 2px 宽的刻度在 100% 时也完整落在进度条内
+  mark.style.left = `calc(${Math.min(100, data.maxPercent)}% - 1px)`;
 
-  el('allowance').textContent = data.todayInPeriod
-    ? data.todayIsWorkday
-      ? `今天为工作日，可消耗 ${fmt(data.todayAllowance)}%（累计上限 ${fmt(data.rawPercent)}%）`
-      : '今天为休息日，不消耗额度'
-    : '今天不在当前账单周期内';
+  el('allowance').textContent = allowanceText(data);
 
   el('elapsed').textContent = String(data.elapsedWorkdays);
   el('total').textContent = String(data.totalWorkdays);
@@ -81,13 +101,23 @@ function render(data: PanelData): void {
   if (document.activeElement !== dailyInput) {
     dailyInput.value = String(data.dailyPercent);
   }
+  const modeSelect = el<HTMLSelectElement>('dailyPercentMode');
+  modeSelect.value = data.mode;
+  dailyInput.disabled = data.mode === 'auto';
+  el('saveDailyPercent').toggleAttribute('disabled', data.mode === 'auto');
+  el('dailyPercentHint').textContent =
+    data.mode === 'auto'
+      ? `自动模式：100% ÷ 周期 ${data.totalWorkdays} 个工作日 = 每工作日 ${fmtPct(data.autoDailyPercent)}%，周期末正好用完 100%。`
+      : `固定模式：每工作日 ${fmtPct(data.dailyPercent)}%（自动模式为 ${fmtPct(data.autoDailyPercent)}%）。`;
+  const countTodayInput = el<HTMLInputElement>('countToday');
+  countTodayInput.checked = data.countToday;
 
   renderCalendar(data.days);
 
   const warnBox = el('warnings');
   const msgs: string[] = [];
   if (data.isOverBudget) {
-    msgs.push(`已超出 100% 预算（累计 ${fmt(data.rawPercent)}%），请控制消耗。`);
+    msgs.push(`已超出 100% 预算（累计 ${fmtPct(data.rawPercent)}%），请控制消耗。`);
   }
   if (data.uncoveredYears.length > 0) {
     msgs.push(`节假日表未覆盖 ${data.uncoveredYears.join('、')} 年，该年份按「仅周一~周五」计算。`);
@@ -123,7 +153,8 @@ function renderCalendar(days: DayDetail[]): void {
     const cls = ['cell'];
     if (d.isWorkday) {
       cls.push('work');
-      if (d.isPast) {
+      // 已计入累计额度（含 countToday=true 的今天）用「已过」色，避免今天被画成未来日
+      if (d.counted) {
         cls.push('past');
       }
     } else {
@@ -133,8 +164,9 @@ function renderCalendar(days: DayDetail[]): void {
       cls.push('today');
     }
     const dayNum = Number(d.key.slice(8, 10));
-    const pct = d.isWorkday ? `<span class="pct">${fmt(d.cumulativePercent)}%</span>` : '';
-    parts.push(`<div class="${cls.join(' ')}" title="${d.key}">${dayNum}${pct}</div>`);
+    const pct = d.isWorkday ? `<span class="pct">${fmtPct(d.cumulativePercent)}%</span>` : '';
+    const title = d.isToday && d.isWorkday && !d.counted ? `${d.key}（今天未计入）` : d.key;
+    parts.push(`<div class="${cls.join(' ')}" title="${title}">${dayNum}${pct}</div>`);
   }
 
   cal.innerHTML = parts.join('');
@@ -156,8 +188,18 @@ el('saveDailyPercent').addEventListener('click', () => {
   vscode.postMessage({ type: 'setDailyPercent', value: v });
 });
 
+el('dailyPercentMode').addEventListener('change', (e) => {
+  const v = (e.target as HTMLSelectElement).value;
+  vscode.postMessage({ type: 'setDailyPercentMode', value: v === 'fixed' ? 'fixed' : 'auto' });
+});
+
 el('refresh').addEventListener('click', () => {
   vscode.postMessage({ type: 'refresh' });
+});
+
+el('countToday').addEventListener('change', (e) => {
+  const checked = (e.target as HTMLInputElement).checked;
+  vscode.postMessage({ type: 'setCountToday', value: checked });
 });
 
 el('openSettings').addEventListener('click', () => {

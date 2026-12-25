@@ -3,13 +3,15 @@ import * as path from 'path';
 
 /**
  * 节假日/调休表。
- * CSV 只列「异常日」：法定休息日（含被调休成休息的工作日）与周末补班日。
+ * CSV 只列「异常日」：法定休息日（含被调休成休息的工作日）、法定补班日，
+ * 以及大小周安排里的上班周六（同样标为「班」）。
  * 普通周一~周五不在表内，因此判定规则是「默认周一~周五为工作日，再按表覆盖」。
+ * 注意：普通周六默认休息，只有 CSV 标了「班」的周六才算工作日。
  */
 export interface HolidayTable {
   /** 休息日（YYYY-MM-DD） */
   restDays: Set<string>;
-  /** 补班日（YYYY-MM-DD） */
+  /** 补班日（YYYY-MM-DD），含法定调休补班与大小周上班周六 */
   workDays: Set<string>;
   /** 表里出现过的年份，用于判断覆盖范围 */
   years: Set<number>;
@@ -159,7 +161,10 @@ export function hasCoverage(date: Date, table: HolidayTable): boolean {
   return table.years.has(date.getFullYear());
 }
 
-/** 工作日判定：补班日 → 是；休息日 → 否；否则周一~周五为是 */
+/**
+ * 工作日判定：补班日（含大小周上班周六）→ 是；休息日 → 否；否则周一~周五为是。
+ * 普通周六默认休息，只有 CSV 标了「班」的周六才算工作日。
+ */
 export function isWorkday(date: Date, table: HolidayTable): boolean {
   const key = dateKey(date);
   if (table.workDays.has(key)) {

@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import { HolidayTable, loadHolidayTable } from './holidayCalendar';
-import { QuotaResult, computeQuota, formatDate } from './quota';
+import { DailyPercentMode, QuotaResult, computeQuota, formatDate, normalizeMode } from './quota';
 import { getPanelHtml } from './panel/html';
 
 const CONFIG_SECTION = 'cursorQuota';
@@ -9,6 +9,7 @@ const VIEW_ID = 'cursorQuota.panel';
 
 interface Settings {
   billingDay: number;
+  dailyPercentMode: DailyPercentMode;
   dailyPercent: number;
   countToday: boolean;
   holidayCsvPaths: string[];
@@ -19,7 +20,10 @@ interface PanelData {
   periodStart: string;
   periodEnd: string;
   billingDay: number;
+  mode: DailyPercentMode;
   dailyPercent: number;
+  autoDailyPercent: number;
+  countToday: boolean;
   totalWorkdays: number;
   elapsedWorkdays: number;
   remainingWorkdays: number;
@@ -34,6 +38,7 @@ interface PanelData {
     isWorkday: boolean;
     isPast: boolean;
     isToday: boolean;
+    counted: boolean;
     cumulativePercent: number;
   }>;
   warnings: string[];
@@ -82,6 +87,7 @@ class QuotaController implements vscode.Disposable {
     const cfg = vscode.workspace.getConfiguration(CONFIG_SECTION);
     return {
       billingDay: cfg.get<number>('billingDay', 1),
+      dailyPercentMode: normalizeMode(cfg.get<string>('dailyPercentMode', 'auto')),
       dailyPercent: cfg.get<number>('dailyPercent', 5),
       countToday: cfg.get<boolean>('countToday', true),
       holidayCsvPaths: cfg.get<string[]>('holidayCsvPaths', [
@@ -106,9 +112,13 @@ class QuotaController implements vscode.Disposable {
     }
   }
 
-  private async getTable(settings: Settings): Promise<HolidayTable> {
+  /**
+   * 取节假日表。refresh 时强制重载（forceReload=true），
+   * 避免 CSV 内容改了、或首次读取失败后文件补上了，仍沿用旧缓存。
+   */
+  private async getTable(settings: Settings, forceReload = false): Promise<HolidayTable> {
     const key = settings.holidayCsvPaths.join('|');
-    if (this.table && this.tableKey === key) {
+    if (!forceReload && this.table && this.tableKey === key) {
       return this.table;
     }
     const baseDir = this.context.extensionUri.fsPath;
@@ -119,9 +129,11 @@ class QuotaController implements vscode.Disposable {
 
   async refresh(): Promise<QuotaResult | undefined> {
     const settings = this.getSettings();
-    const table = await this.getTable(settings);
+    // 每次刷新都重读 CSV：大小周/调休安排可能中途调整
+    const table = await this.getTable(settings, true);
     const result = computeQuota(new Date(), table, {
       billingDay: settings.billingDay,
+      mode: settings.dailyPercentMode,
       dailyPercent: settings.dailyPercent,
       countToday: settings.countToday,
     });
@@ -151,7 +163,16 @@ class QuotaController implements vscode.Disposable {
     md.appendMarkdown(
       `- 工作日：已过 ${result.elapsedWorkdays} / 共 ${result.totalWorkdays}，剩余 ${result.remainingWorkdays}\n`
     );
-    md.appendMarkdown(`- 每工作日额度：${result.dailyPercent}%\n`);
+    md.appendMarkdown(
+      result.mode === 'auto'
+        ? `- 每工作日额度：${result.dailyPercent}%（自动：100% ÷ ${result.totalWorkdays} 个工作日）\n`
+        : `- 每工作日额度：${result.dailyPercent}%（固定值；自动模式为 ${result.autoDailyPercent}%）\n`
+    );
+    md.appendMarkdown(
+      `- 今天：${result.todayInPeriod ? (result.todayIsWorkday ? '工作日' : '休息日') : '不在周期内'}，${
+        result.countToday ? '已计入' : '未计入'
+      }已过工作日\n`
+    );
     md.appendMarkdown(`- 当前最多可消耗：**${pct}%**\n`);
     if (result.isOverBudget) {
       md.appendMarkdown(`- ⚠️ 已超出 100% 预算（累计 ${result.rawPercent}%）\n`);
@@ -170,7 +191,10 @@ class QuotaController implements vscode.Disposable {
       periodStart: formatDate(result.period.start),
       periodEnd: formatDate(result.period.end),
       billingDay: result.billingDay,
+      mode: result.mode,
       dailyPercent: result.dailyPercent,
+      autoDailyPercent: result.autoDailyPercent,
+      countToday: result.countToday,
       totalWorkdays: result.totalWorkdays,
       elapsedWorkdays: result.elapsedWorkdays,
       remainingWorkdays: result.remainingWorkdays,
@@ -185,6 +209,7 @@ class QuotaController implements vscode.Disposable {
         isWorkday: d.isWorkday,
         isPast: d.isPast,
         isToday: d.isToday,
+        counted: d.counted,
         cumulativePercent: d.cumulativePercent,
       })),
       warnings: result.warnings,
@@ -236,6 +261,22 @@ class QuotaController implements vscode.Disposable {
           await vscode.workspace
             .getConfiguration(CONFIG_SECTION)
             .update('dailyPercent', v, vscode.ConfigurationTarget.Global);
+        }
+        break;
+      }
+      case 'setDailyPercentMode': {
+        const v = normalizeMode(msg.value);
+        await vscode.workspace
+          .getConfiguration(CONFIG_SECTION)
+          .update('dailyPercentMode', v, vscode.ConfigurationTarget.Global);
+        break;
+      }
+      case 'setCountToday': {
+        const v = msg.value;
+        if (typeof v === 'boolean') {
+          await vscode.workspace
+            .getConfiguration(CONFIG_SECTION)
+            .update('countToday', v, vscode.ConfigurationTarget.Global);
         }
         break;
       }

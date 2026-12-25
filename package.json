@@ -1,7 +1,7 @@
 {
   "name": "cursor-quota",
   "displayName": "Cursor 额度日历",
-  "description": "按账单日与工作日计算 Cursor 当前可消耗额度百分比（每工作日 5%）",
+  "description": "按账单日与工作日（法定节假日/调休 + 大小周上班周六）计算 Cursor 当前可消耗额度百分比（默认按周期工作日数自动均分 100%）",
   "version": "0.1.0",
   "publisher": "liuhualiang",
   "license": "MIT",
@@ -89,12 +89,25 @@
           "default": 5,
           "minimum": 0.1,
           "maximum": 100,
-          "markdownDescription": "每个工作日可消耗的额度百分比（默认 5%）。"
+          "markdownDescription": "固定模式下的每工作日额度百分比（默认 5%，范围 0.1-100）。仅在 `cursorQuota.dailyPercentMode` 为 `fixed` 时生效；`auto` 模式下由「100% ÷ 周期工作日数」自动算出。"
+        },
+        "cursorQuota.dailyPercentMode": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "fixed"
+          ],
+          "default": "auto",
+          "enumDescriptions": [
+            "自动：每工作日额度 = 100% ÷ 当前账单周期的工作日数，周期末正好用完 100%",
+            "固定：使用 cursorQuota.dailyPercent 指定的每工作日额度"
+          ],
+          "markdownDescription": "每日额度模式。`auto`（默认）按账单周期内的**工作日天数**自动均分 100%，工作日多的月份每日额度自动变小，不会月末超支；`fixed` 则使用 `cursorQuota.dailyPercent` 的固定值。"
         },
         "cursorQuota.countToday": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "是否把今天计入已过工作日（默认计入）。关闭后今天不计入，额度上限更保守。"
+          "markdownDescription": "是否把今天计入已过工作日（默认计入）。关闭后今天不计入，额度上限更保守，面板「今天可消耗」也会显示为 0。"
         },
         "cursorQuota.holidayCsvPaths": {
           "type": "array",
@@ -105,7 +118,7 @@
             "data/calendar_2026.csv",
             "data/calendar_2027.csv"
           ],
-          "markdownDescription": "节假日/调休 CSV 路径（相对扩展目录或绝对路径）。CSV 只列异常日：`Subject` 为「休息」/「班」，`Type` 为 `Rest`/`Work`，日期列 `Start Date` 为 `YYYY-MM-DD`。"
+          "markdownDescription": "节假日/调休 CSV 路径（相对扩展目录或绝对路径）。CSV 只列异常日：`Subject` 为「休息」/「班」，`Type` 为 `Rest`/`Work`，日期列 `Start Date` 为 `YYYY-MM-DD`。`班` 同时包含法定调休补班日与大小周上班周六。改完 CSV 后执行「刷新」即可生效。"
         },
         "cursorQuota.statusBarAlignment": {
           "type": "string",
@@ -121,7 +134,7 @@
   },
   "scripts": {
     "vscode:prepublish": "npm run compile:prod",
-    "compile": "node esbuild.mjs",
+    "compile": "tsc --noEmit && node esbuild.mjs",
     "compile:prod": "node esbuild.mjs --minify",
     "watch": "node esbuild.mjs --watch",
     "check": "node scripts/check.mjs && node scripts/check-webview.mjs",

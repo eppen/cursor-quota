@@ -11,7 +11,7 @@ import {
 export interface BillingPeriod {
   /** 周期开始日（含） */
   start: Date;
-  /** 周期结束日（含），即账单日当天 */
+  /** 周期结束日（含），即「下个账单日前一天」 */
   end: Date;
 }
 
@@ -21,6 +21,8 @@ export interface DayDetail {
   isWorkday: boolean;
   isPast: boolean;
   isToday: boolean;
+  /** 该日是否已计入累计额度（工作日且已过，或今天且 countToday=true） */
+  counted: boolean;
   /** 该日累计可消耗额度百分比（仅工作日有意义） */
   cumulativePercent: number;
 }
@@ -28,7 +30,14 @@ export interface DayDetail {
 export interface QuotaResult {
   period: BillingPeriod;
   billingDay: number;
+  /** 每日额度模式：auto = 按周期工作日数均分 100%，fixed = 用配置的固定值 */
+  mode: DailyPercentMode;
+  /** 实际生效的每工作日额度百分比（auto 模式下为 100 / 周期工作日数，保留 2 位小数） */
   dailyPercent: number;
+  /** auto 模式下按周期工作日数算出的每工作日额度（fixed 模式下同样给出，供面板提示） */
+  autoDailyPercent: number;
+  /** 今天是否计入已过工作日 */
+  countToday: boolean;
   /** 周期内工作日总数 */
   totalWorkdays: number;
   /** 已过工作日数（含今天，取决于 countToday） */
@@ -45,7 +54,7 @@ export interface QuotaResult {
   todayIsWorkday: boolean;
   /** 今天是否在周期内 */
   todayInPeriod: boolean;
-  /** 今天可消耗的额度百分比（非工作日为 0） */
+  /** 今天可消耗的额度百分比（非工作日或 countToday=false 时为 0） */
   todayAllowance: number;
   /** 周期内每一天的明细 */
   days: DayDetail[];
@@ -110,8 +119,45 @@ export function countWorkdays(start: Date, end: Date, table: HolidayTable): numb
 export interface ComputeOptions {
   billingDay: number;
   dailyPercent: number;
+  /** 每日额度模式，默认 auto（按周期工作日数自动均分 100%） */
+  mode?: DailyPercentMode;
   /** 是否把今天计入已过工作日，默认 true */
   countToday?: boolean;
+}
+
+/** 每日额度模式 */
+export type DailyPercentMode = 'auto' | 'fixed';
+
+/** 归一化模式配置：只认 'fixed'，其余（含 undefined/非法值）都按 auto */
+export function normalizeMode(value: unknown): DailyPercentMode {
+  return value === 'fixed' ? 'fixed' : 'auto';
+}
+
+/** 保留 2 位小数，避免 100/24 这类除不尽的值在展示上抖动 */
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+/** 每日额度合法区间（与 package.json 的 minimum/maximum 一致） */
+export const MIN_DAILY_PERCENT = 0.1;
+export const MAX_DAILY_PERCENT = 100;
+
+/** 钳制异常配置值：非数字/NaN 回退默认 5%，其余夹到 [0.1, 100] */
+export function normalizeDailyPercent(value: unknown): number {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) {
+    return 5;
+  }
+  return Math.min(MAX_DAILY_PERCENT, Math.max(MIN_DAILY_PERCENT, n));
+}
+
+/** 钳制账单日：非数字回退 1，其余夹到 [1, 31] 并取整 */
+export function normalizeBillingDay(value: unknown): number {
+  const n = Number(value);
+  if (!Number.isFinite(n)) {
+    return 1;
+  }
+  return Math.min(31, Math.max(1, Math.floor(n)));
 }
 
 /** 核心计算：周期 + 工作日 + 额度百分比 */
@@ -121,13 +167,22 @@ export function computeQuota(
   options: ComputeOptions
 ): QuotaResult {
   const countToday = options.countToday !== false;
-  const dailyPercent = options.dailyPercent;
-  const period = getBillingPeriod(today, options.billingDay);
+  const mode = normalizeMode(options.mode);
+  const billingDay = normalizeBillingDay(options.billingDay);
+  const period = getBillingPeriod(today, billingDay);
   const todayKey = dateKey(today);
   const todayTime = startOfDay(today).getTime();
 
+  // 先数出周期内工作日总数：auto 模式的每日额度依赖它
+  const totalWorkdays = countWorkdays(period.start, period.end, table);
+  // 累加用未取整的精确值，保证周期末正好 100%（100/24 这类除不尽的值不会累积成 100.08%）
+  const exactDaily = totalWorkdays > 0 ? 100 / totalWorkdays : 0;
+  const autoDailyPercent = round2(exactDaily);
+  const dailyPercent =
+    mode === 'auto' ? autoDailyPercent : normalizeDailyPercent(options.dailyPercent);
+  const step = mode === 'auto' ? exactDaily : dailyPercent;
+
   const days: DayDetail[] = [];
-  let totalWorkdays = 0;
   let elapsedWorkdays = 0;
   let cumulative = 0;
 
@@ -140,10 +195,9 @@ export function computeQuota(
     const isPast = cur.getTime() < todayTime;
     const counted = workday && (isPast || (isToday && countToday));
     if (workday) {
-      totalWorkdays++;
       if (counted) {
         elapsedWorkdays++;
-        cumulative += dailyPercent;
+        cumulative += step;
       }
     }
     days.push({
@@ -152,12 +206,13 @@ export function computeQuota(
       isWorkday: workday,
       isPast,
       isToday,
-      cumulativePercent: workday ? Math.round(cumulative * 100) / 100 : 0,
+      counted,
+      cumulativePercent: workday ? round2(cumulative) : 0,
     });
     cur.setDate(cur.getDate() + 1);
   }
 
-  const rawPercent = Math.round(elapsedWorkdays * dailyPercent * 100) / 100;
+  const rawPercent = round2(elapsedWorkdays * step);
   const maxPercent = Math.min(100, rawPercent);
   const todayInPeriod = todayTime >= startOfDay(period.start).getTime() && todayTime <= last.getTime();
   const todayIsWorkday = isWorkday(today, table);
@@ -171,8 +226,11 @@ export function computeQuota(
 
   return {
     period,
-    billingDay: options.billingDay,
+    billingDay,
+    mode,
     dailyPercent,
+    autoDailyPercent,
+    countToday,
     totalWorkdays,
     elapsedWorkdays,
     remainingWorkdays: totalWorkdays - elapsedWorkdays,
@@ -181,7 +239,8 @@ export function computeQuota(
     isOverBudget: rawPercent > 100,
     todayIsWorkday,
     todayInPeriod,
-    todayAllowance: todayInPeriod && todayIsWorkday ? dailyPercent : 0,
+    // 关闭「计入今天」后今天不再贡献额度，这里必须同步为 0，否则文案与上限对不上
+    todayAllowance: todayInPeriod && todayIsWorkday && countToday ? round2(step) : 0,
     days,
     coverageComplete: uncoveredYears.length === 0,
     uncoveredYears,

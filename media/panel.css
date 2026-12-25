@@ -50,7 +50,8 @@ h2 {
   height: 10px;
   border-radius: 5px;
   background: var(--vscode-progressBar-background, rgba(128, 128, 128, 0.25));
-  overflow: hidden;
+  /* 不能用 overflow: hidden：末端（100%）刻度会被裁掉 */
+  overflow: visible;
   margin: 8px 0 4px;
 }
 
@@ -68,8 +69,8 @@ h2 {
 
 .bar > .mark {
   position: absolute;
-  top: 0;
-  bottom: 0;
+  top: -2px;
+  bottom: -2px;
   width: 2px;
   background: var(--vscode-foreground);
   opacity: 0.5;
@@ -120,6 +121,21 @@ input[type='number'] {
   border-radius: 3px;
 }
 
+input[type='number']:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+select {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 3px 6px;
+  color: var(--vscode-dropdown-foreground, var(--vscode-input-foreground));
+  background: var(--vscode-dropdown-background, var(--vscode-input-background));
+  border: 1px solid var(--vscode-dropdown-border, var(--vscode-input-border, transparent));
+  border-radius: 3px;
+}
+
 button {
   padding: 3px 10px;
   color: var(--vscode-button-foreground);
@@ -131,6 +147,11 @@ button {
 
 button:hover {
   background: var(--vscode-button-hoverBackground);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 button.secondary {
@@ -240,4 +261,17 @@ button.secondary {
   font-size: 0.8em;
   opacity: 0.65;
   margin-top: 4px;
+}
+
+.hint.inline {
+  margin-top: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+input[type='checkbox'] {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--vscode-button-background);
 }

@@ -46,9 +46,22 @@ export function getPanelHtml(webview: vscode.Webview, extensionUri: vscode.Uri):
       <button id="saveBillingDay">保存</button>
     </div>
     <div class="row">
+      <label for="dailyPercentMode">额度模式</label>
+      <select id="dailyPercentMode">
+        <option value="auto">自动（100% ÷ 周期工作日数）</option>
+        <option value="fixed">固定每日额度</option>
+      </select>
+    </div>
+    <div class="row">
       <label for="dailyPercent">每工作日额度 %</label>
       <input type="number" id="dailyPercent" min="0.1" max="100" step="0.5" />
       <button id="saveDailyPercent">保存</button>
+    </div>
+    <div class="hint" id="dailyPercentHint"></div>
+    <div class="row">
+      <label for="countToday">计入今天</label>
+      <input type="checkbox" id="countToday" />
+      <span class="hint inline">关闭后今天不计入已过工作日，额度上限更保守</span>
     </div>
     <div class="row">
       <button class="secondary" id="refresh">刷新</button>
@@ -60,7 +73,7 @@ export function getPanelHtml(webview: vscode.Webview, extensionUri: vscode.Uri):
     <h2>周期明细</h2>
     <div class="calendar" id="calendar"></div>
     <div class="legend">
-      <span><i class="past"></i>已过工作日</span>
+      <span><i class="past"></i>已计入工作日</span>
       <span><i class="future"></i>未来工作日</span>
       <span><i class="rest"></i>休息日</span>
     </div>
