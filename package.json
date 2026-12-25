@@ -2,7 +2,7 @@
   "name": "cursor-quota",
   "displayName": "Cursor 额度日历",
   "description": "按账单日与工作日（法定节假日/调休 + 大小周上班周六）计算 Cursor 当前可消耗额度百分比（默认按周期工作日数自动均分 100%）",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "liuhualiang",
   "license": "MIT",
   "icon": "images/icon.png",

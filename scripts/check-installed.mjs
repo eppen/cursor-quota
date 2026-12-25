@@ -2,12 +2,39 @@
  * 用「已安装扩展」里的真实产物跑一遍：加载节假日表 + 计算当前额度。
  * 用法：node scripts/check-installed.mjs [扩展目录]
  */
+import * as fs from 'fs';
 import * as path from 'path';
 import { createRequire } from 'module';
 
-const extDir =
-  process.argv[2] ??
-  path.join(process.env.USERPROFILE ?? '', '.cursor', 'extensions', 'liuhualiang.cursor-quota-0.1.0');
+/** 在扩展目录里找版本号最大的 liuhualiang.cursor-quota-<ver> 目录。 */
+function findInstalledExtDir() {
+  const base = path.join(process.env.USERPROFILE ?? '', '.cursor', 'extensions');
+  const prefix = 'liuhualiang.cursor-quota-';
+  let best = null;
+  let bestVer = null;
+  for (const name of fs.readdirSync(base)) {
+    if (!name.startsWith(prefix)) continue;
+    const ver = name.slice(prefix.length);
+    if (!/^\d+\.\d+\.\d+/.test(ver)) continue;
+    const key = ver.split('.').map((n) => Number.parseInt(n, 10));
+    if (!bestVer || compareVer(key, bestVer) > 0) {
+      bestVer = key;
+      best = path.join(base, name);
+    }
+  }
+  if (!best) throw new Error(`未找到已安装扩展：${base}/${prefix}*`);
+  return best;
+}
+
+function compareVer(a, b) {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const d = (a[i] ?? 0) - (b[i] ?? 0);
+    if (d !== 0) return d;
+  }
+  return 0;
+}
+
+const extDir = process.argv[2] ?? findInstalledExtDir();
 
 const require = createRequire(import.meta.url);
 const quota = require(path.join(extDir, 'dist', 'quota.js'));
